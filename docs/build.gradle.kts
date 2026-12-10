@@ -75,7 +75,7 @@ tasks.register("finalizeReleaseNote") {
         var iter = platformNames.iterator()
         while (iter.hasNext()) {
             sb.append("https://github.com/upr-fvx/universal-pokemon-randomizer-fvx/releases/download/" +
-                    "${releaseName.replace("v", "vFVX")}/" +
+                    "${releaseName.replaceFirst("v", "vFVX")}/" +
                     "UPR_FVX-$releaseNameDotless-${iter.next()}.zip")
             if (iter.hasNext()) sb.append(", ") else sb.append("\n")
         }

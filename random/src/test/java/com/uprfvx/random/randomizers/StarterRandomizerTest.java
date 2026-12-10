@@ -1,6 +1,7 @@
 package com.uprfvx.random.randomizers;
 
 import com.uprfvx.random.Settings;
+import com.uprfvx.random.exceptions.RandomizationException;
 import com.uprfvx.romio.gamedata.Species;
 import com.uprfvx.romio.gamedata.Type;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,6 +9,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -513,5 +516,40 @@ public class StarterRandomizerTest extends RandomizerTest {
         for (int i = 0; i < customCount; i++) {
             assertEquals(starters.get(i), allPokes.get(custom[i]));
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("getRomNames")
+    public void customStartersOutsideNationalDexLimitAreRejected(String romName) {
+        activateRomHandler(romName);
+
+        Species allowedSpecies = romHandler.getSpecies().stream()
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseThrow();
+        romHandler.getRestrictedSpeciesService().setRestrictions(
+                null, Set.of(allowedSpecies.getBaseNumber()), true);
+
+        List<Species> selectableSpecies = romHandler.getSpeciesInclFormes().stream()
+                .filter(pk -> pk == null || !pk.isEssentiallyCosmetic())
+                .toList();
+        int excludedStarterIndex = -1;
+        for (int i = 1; i < selectableSpecies.size(); i++) {
+            Species species = selectableSpecies.get(i);
+            if (species != null && !romHandler.getRestrictedSpeciesService().getAll(true).contains(species)) {
+                excludedStarterIndex = i;
+                break;
+            }
+        }
+        assumeTrue(excludedStarterIndex > 0);
+
+        int[] customStarters = new int[romHandler.starterCount()];
+        customStarters[0] = excludedStarterIndex;
+        Settings settings = new Settings();
+        settings.setStartersMod(Settings.StartersMod.CUSTOM);
+        settings.setCustomStarters(customStarters);
+
+        assertThrows(RandomizationException.class,
+                () -> new StarterRandomizer(romHandler, settings, RND).randomizeStarters());
     }
 }

@@ -10,11 +10,11 @@
      For redditors, /u/namehere works for brevity. 
      For people from all other forums, their forum username should be used alongside the forum's name. E.g. "Jane Doe from Spriter's Resource". -->
 Thanks to 
-[Every person who submitted a merged pull request] @lhvy and @A5b84 for your code contributions,
-[Every person who submitted a solved issue] @AxelElric8, @Zander251, @GHTheroux, and @lhvy for reporting Issues,
+[Every person who submitted a merged pull request] for your code contributions,
+[Every person who submitted a solved issue] for reporting Issues,
 [Any person on e.g. Reddit who reported solved bugs or suggested implemented features] for [whatever they did],
 [Every person who made a new CPG] for the CPG sprites, and
-[Community members who helped with some feature] Anathema for writing helpful documentation on Gen 6 field items [feature]
+[Community members who helped with some feature] for help with [feature]
 [Etc.]!
 
 # How to use
@@ -39,9 +39,6 @@ Download the Randomizer below by clicking on `UPR_FVX-[VERSION]-[OS].zip`. If yo
 ### Static Pokemon
 - (Gen 3) [The description of a changed feature here.]
 
-### Field Items
-- (Gen 5) Removed Pass Orbs from the list of randomizable field items. This means they won't be shuffled in with the rest of the items, and players who do use Entralink will always find Pass Orbs in their Vanilla spots. 
-
 ### Misc. Tweaks
 - (Gen 4+5) [The description of a misc. tweak addition or change here.]
 
@@ -50,13 +47,5 @@ Download the Randomizer below by clicking on `UPR_FVX-[VERSION]-[OS].zip`. If yo
 - [The description of some miscellaneous feature (new or changed) here.]
 
 ## Bugfixes
-- (Gen 6) Fixed female Espurr evolving into a glitch Pokémon instead of Meowstic-F. (Issue #285)
-- (Gen 6) Fixed the first encounter in ORAS on Route 101 (lvl 3 Wurmple in Vanilla). It now matches the encounters on that route, instead of being counted as a Static Pokémon.
-- (Gen 1) Fixed randomization failure in Yellow when "Rival Carries Starter" and "Pokemon League Has Unique Pokemon" are used together. (Issue #287)
-- Fixed Mac launcher failing to open, due to incompatible shell script interpreter. (Issue #292) 
-- (Gen 7) Fixed some Pokémon like Flabébé always evolving into the base forme. (Issue #291)
-- (GUI) Fixed GUI themes not being applied to all parts of the GUI, and the default theme not being used when first opening the program. (Issue #294)
-- Fixed starter type triangles not being chosen deterministically. (Pull Request #296)
-- (Gen 6) Fixed the list of randomizable field items being flooded with 200+ unused Potions.
 - (Gen [N]) Fixed [...]. 
 - (GUI) Fixed [...].

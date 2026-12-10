@@ -39,6 +39,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.zip.CRC32;
 
 public class Settings {
@@ -60,6 +62,8 @@ public class Settings {
     private String romName;
     private boolean updatedFromOldVersion = false;
     private GenRestrictions currentRestrictions = new GenRestrictions();
+    private Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
+    private boolean nationalDexLimitEnabled;
     private int currentMiscTweaks;
 
     private boolean changeImpossibleEvolutions;
@@ -759,6 +763,13 @@ public class Settings {
         // 68 base stat total, random buff/nerf max percentage
         out.write(bstBuffNerfMaxPercentage);
 
+        out.write(NATIONAL_DEX_SETTINGS_MARKER);
+        out.write(nationalDexLimitEnabled ? 1 : 0);
+        writeNationalDexValue(out, nationalDexSpeciesIds.size());
+        for (int nationalDexId : nationalDexSpeciesIds) {
+            writeNationalDexValue(out, nationalDexId);
+        }
+
         byte[] romName = this.romName.getBytes(StandardCharsets.US_ASCII);
         out.write(romName.length);
         out.write(romName, 0, romName.length);
@@ -779,7 +790,33 @@ public class Settings {
             throw new IllegalArgumentException("Malformed input string");
         }
 
+        int romNameLengthOffset = LENGTH_OF_SETTINGS_DATA;
+        Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
+        boolean nationalDexLimitEnabled = false;
+        if ((data[romNameLengthOffset] & 0xFF) == NATIONAL_DEX_SETTINGS_MARKER) {
+            if (data.length < romNameLengthOffset + 4 + LENGTH_OF_NAME_LENGTH + LENGTH_OF_CHECKSUM + LENGTH_OF_END_PADDING) {
+                throw new IllegalArgumentException("Malformed National Dex restriction data");
+            }
+            nationalDexLimitEnabled = data[romNameLengthOffset + 1] != 0;
+            int count = read2ByteIntBigEndian(data, romNameLengthOffset + 2);
+            romNameLengthOffset += 4;
+            int idsEndOffset = romNameLengthOffset + count * 2;
+            if (idsEndOffset > data.length - LENGTH_OF_NAME_LENGTH - LENGTH_OF_CHECKSUM - LENGTH_OF_END_PADDING) {
+                throw new IllegalArgumentException("Malformed National Dex restriction data");
+            }
+            for (int offset = romNameLengthOffset; offset < idsEndOffset; offset += 2) {
+                int nationalDexId = read2ByteIntBigEndian(data, offset);
+                if (nationalDexId < 1 || nationalDexId > 1025) {
+                    throw new IllegalArgumentException("Invalid National Dex ID in settings.");
+                }
+                nationalDexSpeciesIds.add(nationalDexId);
+            }
+            romNameLengthOffset = idsEndOffset;
+        }
+
         Settings settings = new Settings();
+        settings.setNationalDexSpeciesIds(nationalDexSpeciesIds);
+        settings.setNationalDexLimitEnabled(nationalDexLimitEnabled);
 
         // Restore the actual controls
         settings.setChangeImpossibleEvolutions(restoreState(data[0], 0));
@@ -1121,8 +1158,8 @@ public class Settings {
 
         settings.setBSTBuffNerfMaxPercentage(data[68]); // small enough values that int8 range [-128, 127] is ok
 
-        int romNameLength = data[LENGTH_OF_SETTINGS_DATA] & 0xFF;
-        String romName = new String(data, LENGTH_OF_SETTINGS_DATA + 1, romNameLength, StandardCharsets.US_ASCII);
+        int romNameLength = data[romNameLengthOffset] & 0xFF;
+        String romName = new String(data, romNameLengthOffset + 1, romNameLength, StandardCharsets.US_ASCII);
         settings.setRomName(romName);
 
         return settings;
@@ -1325,6 +1362,36 @@ public class Settings {
 
     public void setCurrentRestrictions(GenRestrictions currentRestrictions) {
         this.currentRestrictions = currentRestrictions;
+    }
+
+    private static final int NATIONAL_DEX_SETTINGS_MARKER = 0xFF;
+
+    public Set<Integer> getNationalDexSpeciesIds() {
+        return Set.copyOf(nationalDexSpeciesIds);
+    }
+
+    public void setNationalDexSpeciesIds(Set<Integer> nationalDexSpeciesIds) {
+        this.nationalDexSpeciesIds = new TreeSet<>(nationalDexSpeciesIds);
+        if (this.nationalDexSpeciesIds.stream().anyMatch(id -> id < 1 || id > 1025)) {
+            throw new IllegalArgumentException("National Dex IDs must be between 1 and 1025.");
+        }
+    }
+
+    public boolean isNationalDexLimitEnabled() {
+        return nationalDexLimitEnabled;
+    }
+
+    public void setNationalDexLimitEnabled(boolean nationalDexLimitEnabled) {
+        this.nationalDexLimitEnabled = nationalDexLimitEnabled;
+    }
+
+    private static int read2ByteIntBigEndian(byte[] data, int offset) {
+        return (data[offset] & 0xFF) << 8 | data[offset + 1] & 0xFF;
+    }
+
+    private static void writeNationalDexValue(ByteArrayOutputStream out, int value) {
+        out.write((value >>> 8) & 0xFF);
+        out.write(value & 0xFF);
     }
 
     public int getCurrentMiscTweaks() {
@@ -3018,6 +3085,21 @@ public class Settings {
         checksum.update(data, 0, data.length - LENGTH_OF_CHECKSUM - LENGTH_OF_END_PADDING);
 
         return (int) checksum.getValue() != crc;
+    }
+
+    public static int getRomNameLengthOffset(byte[] data) {
+        int offset = LENGTH_OF_SETTINGS_DATA;
+        if ((data[offset] & 0xFF) == NATIONAL_DEX_SETTINGS_MARKER) {
+            if (data.length < offset + 4 + LENGTH_OF_NAME_LENGTH + LENGTH_OF_CHECKSUM + LENGTH_OF_END_PADDING) {
+                throw new IllegalArgumentException("Malformed National Dex restriction data");
+            }
+            int count = read2ByteIntBigEndian(data, offset + 2);
+            offset += 4 + count * 2;
+        }
+        if (offset >= data.length - LENGTH_OF_CHECKSUM - LENGTH_OF_END_PADDING) {
+            throw new IllegalArgumentException("Malformed settings data");
+        }
+        return offset;
     }
 
 }

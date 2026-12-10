@@ -139,6 +139,32 @@ public class WildEncounterRandomizerTest extends RandomizerTest {
 
     @ParameterizedTest
     @MethodSource("getRomNames")
+    public void randomEncountersStayWithinNationalDexLimit(String romName) {
+        activateRomHandler(romName);
+
+        List<Species> availableSpecies = romHandler.getRestrictedSpeciesService().getNonLegendaries(false).stream()
+                .filter(Objects::nonNull)
+                .filter(species -> !romHandler.getBannedForWildEncounters().contains(species))
+                .filter(species -> !romHandler.getRestrictedSpeciesService()
+                        .getBannedFormesForPlayerPokemon().contains(species))
+                .toList();
+        assumeTrue(availableSpecies.size() >= 2);
+        Set<Integer> selectedIds = Set.of(
+                availableSpecies.get(0).getBaseNumber(), availableSpecies.get(1).getBaseNumber());
+        romHandler.getRestrictedSpeciesService().setRestrictions(null, selectedIds, true);
+
+        Settings settings = getStandardSettings(romName);
+        settings.setBlockWildLegendaries(true);
+        new WildEncounterRandomizer(romHandler, settings, RND).randomizeEncounters();
+
+        assertTrue(romHandler.getEncounters(true).stream()
+                .flatMap(area -> area.stream())
+                .allMatch(encounter -> romHandler.getRestrictedSpeciesService().getAll(true)
+                        .contains(encounter.getSpecies())));
+    }
+
+    @ParameterizedTest
+    @MethodSource("getRomNames")
     public void randomEncountersCanBanAltFormes(String romName) {
         assumeTrue(getGenerationNumberOf(romName) >= 5);
         activateRomHandler(romName);

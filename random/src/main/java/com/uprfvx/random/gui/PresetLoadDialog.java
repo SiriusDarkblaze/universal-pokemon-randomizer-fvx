@@ -174,11 +174,13 @@ public class PresetLoadDialog extends JDialog {
         validateConfigString(config);
         byte[] data = Base64.getDecoder().decode(config);
 
-        int nameLength = data[Settings.LENGTH_OF_SETTINGS_DATA] & 0xFF;
-        if (data.length != Settings.TOTAL_LENGTH_EXCEPT_NAME + nameLength) {
+        int nameLengthOffset = Settings.getRomNameLengthOffset(data);
+        int nameLength = data[nameLengthOffset] & 0xFF;
+        if (data.length != nameLengthOffset + Settings.LENGTH_OF_NAME_LENGTH + nameLength
+                + Settings.LENGTH_OF_CHECKSUM + Settings.LENGTH_OF_END_PADDING) {
             return null; // not valid length
         }
-        return new String(data, Settings.LENGTH_OF_SETTINGS_DATA + Settings.LENGTH_OF_NAME_LENGTH, nameLength,
+        return new String(data, nameLengthOffset + Settings.LENGTH_OF_NAME_LENGTH, nameLength,
                 StandardCharsets.US_ASCII);
     }
 

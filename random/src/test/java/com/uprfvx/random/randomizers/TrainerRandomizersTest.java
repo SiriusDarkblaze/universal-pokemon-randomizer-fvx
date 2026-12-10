@@ -1,6 +1,7 @@
 package com.uprfvx.random.randomizers;
 
 import com.uprfvx.random.Settings;
+import com.uprfvx.random.exceptions.RandomizationException;
 import com.uprfvx.romio.constants.Gen7Constants;
 import com.uprfvx.romio.gamedata.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +16,81 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 public class TrainerRandomizersTest extends RandomizerTest {
 
     private static final double UBIQUITOUS_MOVE_RATE = 0.20;
+
+    @ParameterizedTest
+    @MethodSource("getRomNames")
+    public void randomTrainerPokemonStayWithinNationalDexLimit(String romName) {
+        activateRomHandler(romName);
+
+        Species selectedSpecies = romHandler.getRestrictedSpeciesService().getNonLegendaries(false)
+                .stream()
+                .filter(species -> !romHandler.getBannedFormesForTrainerPokemon().contains(species))
+                .findFirst()
+                .orElseThrow();
+        romHandler.getRestrictedSpeciesService().setRestrictions(
+                null, Set.of(selectedSpecies.getBaseNumber()), true);
+
+        Settings settings = new Settings();
+        settings.setTrainersMod(Settings.TrainersMod.RANDOM);
+        settings.setTrainersBlockEarlyWonderGuard(false);
+        new TrainerPokemonRandomizer(romHandler, settings, RND).randomizeTrainerPokes();
+
+        assertTrue(romHandler.getTrainers().stream()
+                .flatMap(trainer -> trainer.getPokemon().stream())
+                .allMatch(pokemon -> romHandler.getRestrictedSpeciesService().getAll(true)
+                        .contains(pokemon.getSpecies())));
+    }
+
+    @ParameterizedTest
+    @MethodSource("getRomNames")
+    public void trainerEvolutionDoesNotLeaveNationalDexLimit(String romName) {
+        activateRomHandler(romName);
+
+        Species baseSpecies = romHandler.getSpecies().stream()
+                .filter(Objects::nonNull)
+                .filter(species -> !species.getEvolutionsFrom().isEmpty())
+                .findFirst()
+                .orElse(null);
+        assumeTrue(baseSpecies != null);
+
+        romHandler.getRestrictedSpeciesService().setRestrictions(
+                null, Set.of(baseSpecies.getBaseNumber()), true);
+        TrainerPokemon pokemon = romHandler.getTrainers().stream()
+                .filter(trainer -> !trainer.getPokemon().isEmpty())
+                .findFirst()
+                .orElseThrow()
+                .getPokemon().getFirst();
+        pokemon.getSpeciesHolder().setSpecies(baseSpecies);
+        pokemon.setLevel(100);
+
+        new TrainerPokemonRandomizer(romHandler, new Settings(), RND).evolveTrainerPokemonAsFarAsLegal();
+
+        assertEquals(baseSpecies, pokemon.getSpecies());
+    }
+
+    @ParameterizedTest
+    @MethodSource("getRomNames")
+    public void rivalStarterOutsideNationalDexLimitIsRejected(String romName) {
+        activateRomHandler(romName);
+        assumeTrue(romHandler.getStarters().size() >= 3);
+        assumeTrue(romHandler.getTrainers().stream().anyMatch(trainer -> trainer.getTag() != null
+                && (trainer.getTag().startsWith("RIVAL") || trainer.getTag().startsWith("FRIEND"))));
+
+        Species allowedSpecies = romHandler.getSpecies().stream()
+                .filter(Objects::nonNull)
+                .filter(species -> !romHandler.getStarters().contains(species))
+                .findFirst()
+                .orElse(null);
+        assumeTrue(allowedSpecies != null);
+        romHandler.getRestrictedSpeciesService().setRestrictions(
+                null, Set.of(allowedSpecies.getBaseNumber()), true);
+
+        Settings settings = new Settings();
+        settings.setRivalCarriesStarterThroughout(true);
+
+        assertThrows(RandomizationException.class,
+                () -> new TrainerPokemonRandomizer(romHandler, settings, RND).makeRivalCarryStarter());
+    }
 
     @ParameterizedTest
     @MethodSource("getRomNames")

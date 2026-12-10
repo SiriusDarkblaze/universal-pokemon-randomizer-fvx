@@ -7,6 +7,7 @@ import com.uprfvx.romio.gamedata.SpeciesSet;
 import com.uprfvx.romio.romhandlers.RomHandler;
 
 import java.util.Random;
+import java.util.Set;
 
 /**
  * A service for restricted Pokemon. After setting restrictions with {@link #setRestrictions(GenRestrictions)},
@@ -149,13 +150,34 @@ public class RestrictedSpeciesService {
     }
 
     public void setRestrictions(GenRestrictions restrictions) {
+        setRestrictions(restrictions, Set.of());
+    }
 
-        if (restrictions != null) {
-            allInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormesFromRestrictions(restrictions));
-        } else {
-            allInclAltFormes = SpeciesSet.unmodifiable(romHandler.getSpeciesSetInclFormes());
+    public void setRestrictions(GenRestrictions restrictions, Set<Integer> nationalDexSpeciesIds) {
+        setRestrictions(restrictions, nationalDexSpeciesIds, !nationalDexSpeciesIds.isEmpty());
+    }
+
+    public void setRestrictions(GenRestrictions restrictions, Set<Integer> nationalDexSpeciesIds,
+                                boolean limitToNationalDexSpecies) {
+        if (limitToNationalDexSpecies && nationalDexSpeciesIds.isEmpty()) {
+            throw new IllegalArgumentException("National Dex restriction has no selected species.");
         }
 
+        SpeciesSet restrictedSpecies;
+        if (restrictions != null) {
+            restrictedSpecies = allInclAltFormesFromRestrictions(restrictions);
+        } else {
+            restrictedSpecies = new SpeciesSet(romHandler.getSpeciesSetInclFormes());
+        }
+
+        if (limitToNationalDexSpecies) {
+            restrictedSpecies.removeIf(species -> !nationalDexSpeciesIds.contains(species.getBaseNumber()));
+            if (restrictedSpecies.isEmpty()) {
+                throw new IllegalArgumentException("National Dex restriction excludes every species in this game.");
+            }
+        }
+
+        allInclAltFormes = SpeciesSet.unmodifiable(restrictedSpecies);
         nonLegendariesInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormes.filter(pk -> !pk.isLegendary()));
         legendariesInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormes.filter(Species::isLegendary));
         ultraBeastsInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormes.filter(Species::isUltraBeast));

@@ -728,14 +728,17 @@ public class TrainerPokemonRandomizer extends Randomizer {
         seenMons.add(species);
 
         while (true) {
-            if (species.getEvolutionsFrom().isEmpty()) {
+            List<Evolution> possibleEvolutions = species.getEvolutionsFrom().stream()
+                    .filter(evo -> rSpecService.getAll(true).contains(evo.getTo()))
+                    .toList();
+            if (possibleEvolutions.isEmpty()) {
                 // fully evolved
                 break;
             }
 
             // check for cyclic evolutions from what we've already seen
             boolean cyclic = false;
-            for (Evolution ev : species.getEvolutionsFrom()) {
+            for (Evolution ev : possibleEvolutions) {
                 if (seenMons.contains(ev.getTo())) {
                     // cyclic evolution detected - bail now
                     cyclic = true;
@@ -749,8 +752,8 @@ public class TrainerPokemonRandomizer extends Randomizer {
 
             // No longer needs trainerIndex to be deterministic,
             // as this method is no longer run multiple times on the same TrainerPokemon!
-            int evolutionIndex = random.nextInt(species.getEvolutionsFrom().size());
-            species = species.getEvolutionsFrom().get(evolutionIndex).getTo();
+            int evolutionIndex = random.nextInt(possibleEvolutions.size());
+            species = possibleEvolutions.get(evolutionIndex).getTo();
             seenMons.add(species);
         }
 
@@ -886,6 +889,10 @@ public class TrainerPokemonRandomizer extends Randomizer {
      * @return A NavigableMap containing the Pokemon's evolutions by level.
      */
     private NavigableMap<Integer, Species> getEvolutionsByLevel(Species base, int initialLevel, int maxLevel) {
+        if (!rSpecService.getAll(true).contains(base)) {
+            throw new RandomizationException("A rival's starter is excluded by the current Pokemon limits.");
+        }
+
         boolean forceFullyEvolved = settings.isTrainersEvolveTheirPokemon();
         int fullyEvolvedLevel = (int) Math.ceil((1 + settings.getTrainersEvolutionLevelModifier() / 100.0) * romHandler.getHighestEvoLvl());
 
@@ -899,7 +906,12 @@ public class TrainerPokemonRandomizer extends Randomizer {
         }
 
         while(currentLevel < maxLevel && !currentSpecies.getEvolutionsFrom().isEmpty()) {
-            List<Evolution> possibleEvolutions = currentSpecies.getEvolutionsFrom();
+            List<Evolution> possibleEvolutions = currentSpecies.getEvolutionsFrom().stream()
+                    .filter(evo -> rSpecService.getAll(true).contains(evo.getTo()))
+                    .toList();
+            if (possibleEvolutions.isEmpty()) {
+                break;
+            }
             int chosenEvoIndex = random.nextInt(possibleEvolutions.size());
             Evolution chosenEvo = possibleEvolutions.get(chosenEvoIndex);
 
@@ -939,7 +951,8 @@ public class TrainerPokemonRandomizer extends Randomizer {
     private Species evolveAsFarAsLegal(Species species, int level, double evoLvlModifier) {
         List<Evolution> possibleEvolutions = new ArrayList<>();
         for (Evolution evo : species.getEvolutionsFrom()) {
-            if (level >= evoLvlModifier * evo.getEstimatedEvoLvl()) {
+            if (level >= evoLvlModifier * evo.getEstimatedEvoLvl()
+                    && rSpecService.getAll(true).contains(evo.getTo())) {
                 possibleEvolutions.add(evo);
             }
         }

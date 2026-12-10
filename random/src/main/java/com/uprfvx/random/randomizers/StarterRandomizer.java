@@ -343,6 +343,10 @@ public class StarterRandomizer extends Randomizer {
         for (int customStarter : starterIndices) {
             if (!(customStarter == 0)) {
                 Species starter = romSpecies.get(customStarter);
+                if (!rSpecService.getAll(true).contains(starter)) {
+                    throw new RandomizationException(
+                            "A custom starter is excluded by the current Pokemon limits.");
+                }
                 customStarters.add(starter);
             }
         }

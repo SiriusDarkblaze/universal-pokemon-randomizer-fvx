@@ -27,6 +27,7 @@ import com.uprfvx.random.cli.CliRandomizer;
 import com.uprfvx.random.customnames.CustomNamesSet;
 import com.uprfvx.random.customnames.OldCustomNamesImporter;
 import com.uprfvx.random.exceptions.RandomizationException;
+import com.uprfvx.random.gamedata.NationalDexDatabase;
 import com.uprfvx.random.random.SeedPicker;
 import com.uprfvx.random.updaters.TypeEffectivenessUpdater;
 import com.uprfvx.romio.MiscTweak;
@@ -242,6 +243,7 @@ public class RandomizerGUI {
     private JCheckBox mtNoGameBreakingMovesCheckBox;
     private JCheckBox limitPokemonCheckBox;
     private JButton limitPokemonButton;
+    private JButton limitByNationalDexButton;
     private JCheckBox tpAllowAlternateFormesCheckBox;
     private JLabel versionLabel;
     private JCheckBox pbsFollowMegaEvosCheckBox;
@@ -390,6 +392,8 @@ public class RandomizerGUI {
     public static boolean usedLauncher = false;
 
     private GenRestrictions currentRestrictions;
+    private Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
+    private boolean nationalDexLimitEnabled;
     private OperationDialog opDialog;
 
     private final ResourceBundle bundle;
@@ -640,6 +644,7 @@ public class RandomizerGUI {
                 }
             }
         });
+        limitByNationalDexButton.addActionListener(_ -> openNationalDexLimitDialog());
         frame.addComponentListener(new ComponentListener() {
             @Override
             public void componentResized(ComponentEvent e) {
@@ -1060,6 +1065,10 @@ public class RandomizerGUI {
         if (limitPokemonCheckBox.isSelected()
                 && (this.currentRestrictions == null || this.currentRestrictions.nothingSelected())) {
             JOptionPane.showMessageDialog(frame, bundle.getString("GUI.pokeLimitNotChosen"));
+            return;
+        }
+        if (limitPokemonCheckBox.isSelected() && nationalDexLimitEnabled && nationalDexSpeciesIds.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, bundle.getString("GUI.nationalDexLimitNotChosen"));
             return;
         }
         SaveType outputType = askForSaveType();
@@ -1690,6 +1699,44 @@ public class RandomizerGUI {
         attemptWriteConfig();
     }
 
+    private void openNationalDexLimitDialog() {
+        try {
+            List<NationalDexDatabase.Entry> gameEntries = NationalDexDatabase.entriesForGame(
+                    NationalDexDatabase.read(NationalDexDatabase.defaultPath()), romHandler.getROMName());
+            if (gameEntries.isEmpty()) {
+                JOptionPane.showMessageDialog(frame,
+                        String.format(bundle.getString("GUI.nationalDexNoGameData"),
+                                NationalDexDatabase.defaultPath(), romHandler.getROMName()));
+                return;
+            }
+
+            SpeciesSet availableSpecies = romHandler.getSpeciesSet();
+            Set<Integer> availableNationalDexIds = new HashSet<>();
+            for (Species species : availableSpecies) {
+                if (species.isBaseForme()) {
+                    availableNationalDexIds.add(species.getNumber());
+                }
+            }
+            gameEntries = gameEntries.stream()
+                    .filter(entry -> availableNationalDexIds.contains(entry.nationalDexId())).toList();
+            if (gameEntries.isEmpty()) {
+                JOptionPane.showMessageDialog(frame, bundle.getString("GUI.nationalDexNoLoadedSpecies"));
+                return;
+            }
+
+            NationalDexLimitDialog dialog = new NationalDexLimitDialog(frame, gameEntries, availableSpecies,
+                    currentRestrictions, limitPokemonCheckBox.isSelected(), nationalDexSpeciesIds);
+            if (dialog.pressedOK()) {
+                nationalDexSpeciesIds = new TreeSet<>(dialog.getSelectedSpecies());
+                nationalDexLimitEnabled = true;
+            }
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(frame,
+                    String.format(bundle.getString("GUI.nationalDexDatabaseLoadFailed"),
+                            NationalDexDatabase.defaultPath(), ex.getMessage()));
+        }
+    }
+
     // This is only intended to be used with the "Keep Game Loaded After Randomizing" setting or between randomization
     // iterations when batch randomization is enabled. It assumes that the game has already been loaded once, and we just need
     // to reload the same game to reinitialize the RomHandler. Don't use this for other purposes unless you know what
@@ -1710,6 +1757,8 @@ public class RandomizerGUI {
 
         limitPokemonCheckBox.setSelected(settings.isLimitPokemon());
         currentRestrictions = settings.getCurrentRestrictions();
+        nationalDexSpeciesIds = new TreeSet<>(settings.getNationalDexSpeciesIds());
+        nationalDexLimitEnabled = settings.isNationalDexLimitEnabled();
         if (currentRestrictions != null) {
             currentRestrictions.limitToGen(romHandler.generationOfPokemon());
         }
@@ -2046,6 +2095,8 @@ public class RandomizerGUI {
 
         settings.setLimitPokemon(limitPokemonCheckBox.isSelected() && limitPokemonCheckBox.isVisible());
         settings.setCurrentRestrictions(currentRestrictions);
+        settings.setNationalDexSpeciesIds(nationalDexSpeciesIds);
+        settings.setNationalDexLimitEnabled(nationalDexLimitEnabled);
         settings.setBanIrregularAltFormes(noIrregularAltFormesCheckBox.isSelected() && noIrregularAltFormesCheckBox.isVisible());
         settings.setBanPrematureEvos(noPrematureEvosCheckbox.isSelected());
         settings.setRandomizeIntroMon(!noRandomIntroMonCheckBox.isSelected() && noRandomIntroMonCheckBox.isVisible());
@@ -2365,10 +2416,12 @@ public class RandomizerGUI {
 
         gameMascotLabel.setIcon(emptyIcon);
 
-        setInitialButtonState(limitPokemonCheckBox, limitPokemonButton,
+        setInitialButtonState(limitPokemonCheckBox, limitPokemonButton, limitByNationalDexButton,
                 noIrregularAltFormesCheckBox, noPrematureEvosCheckbox, raceModeCheckBox, noRandomIntroMonCheckBox);
 
         currentRestrictions = null;
+        nationalDexSpeciesIds.clear();
+        nationalDexLimitEnabled = false;
 
         setInitialButtonState(openROMButton, randomizeSaveButton, premadeSeedButton, settingsButton,
                 loadSettingsButton, saveSettingsButton);
@@ -2706,6 +2759,7 @@ public class RandomizerGUI {
             limitPokemonCheckBox.setVisible(true);
             limitPokemonCheckBox.setEnabled(true);
             limitPokemonButton.setVisible(true);
+            limitByNationalDexButton.setVisible(true);
 
             noIrregularAltFormesCheckBox.setVisible(pokemonGeneration >= 4);
             noIrregularAltFormesCheckBox.setEnabled(pokemonGeneration >= 4);
@@ -3220,8 +3274,10 @@ public class RandomizerGUI {
 
         if (limitPokemonCheckBox.isSelected()) {
             limitPokemonButton.setEnabled(true);
+            limitByNationalDexButton.setEnabled(true);
         } else {
             limitPokemonButton.setEnabled(false);
+            limitByNationalDexButton.setEnabled(false);
         }
 
         boolean followEvolutionControlsEnabled = !peRandomEveryLevelRadioButton.isSelected();

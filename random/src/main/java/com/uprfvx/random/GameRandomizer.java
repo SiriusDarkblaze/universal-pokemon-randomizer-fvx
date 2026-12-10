@@ -229,7 +229,9 @@ public class GameRandomizer {
     }
 
     private void setupSpeciesRestrictions() {
-        romHandler.getRestrictedSpeciesService().setRestrictions(settings.getCurrentRestrictions());
+        romHandler.getRestrictedSpeciesService().setRestrictions(settings.getCurrentRestrictions(),
+                settings.getNationalDexSpeciesIds(),
+                settings.isLimitPokemon() && settings.isNationalDexLimitEnabled());
         if (settings.isLimitPokemon()) {
             romHandler.removeEvosForPokemonPool();
         }
