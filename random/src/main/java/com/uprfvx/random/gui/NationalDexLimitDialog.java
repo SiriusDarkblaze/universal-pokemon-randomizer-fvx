@@ -9,6 +9,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,19 +17,44 @@ import java.util.TreeSet;
 
 public class NationalDexLimitDialog extends JDialog {
     private final Map<Integer, JCheckBox> speciesCheckBoxes = new HashMap<>();
+    private final Map<Integer, JCheckBox> generationCheckBoxes = new HashMap<>();
+    private final Map<Integer, Species> availableByNationalDexId = new HashMap<>();
+    private final SpeciesSet availableSpecies;
+    private final List<NationalDexDatabase.Entry> allEntries;
     private boolean pressedOk;
+    private final JCheckBox allowEvolutionaryRelativesCheckBox;
     private final java.util.ResourceBundle bundle =
             java.util.ResourceBundle.getBundle("com/uprfvx/random/gui/Bundle");
 
     public NationalDexLimitDialog(JFrame parent, List<NationalDexDatabase.Entry> entries, SpeciesSet availableSpecies,
                                   GenRestrictions generationRestrictions, boolean generationLimitEnabled,
-                                  Set<Integer> selectedSpecies) {
+                                  Set<Integer> selectedSpecies, boolean allowEvolutionaryRelatives) {
         super(parent, true);
         setTitle(bundle.getString("NationalDexLimitDialog.title"));
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        this.availableSpecies = availableSpecies;
+        this.allEntries = entries;
 
         JLabel note = new JLabel(bundle.getString("NationalDexLimitDialog.generationLimitNote"));
         note.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        allowEvolutionaryRelativesCheckBox = new JCheckBox(
+                bundle.getString("NationalDexLimitDialog.allowEvolutionaryRelatives"));
+        allowEvolutionaryRelativesCheckBox.setSelected(allowEvolutionaryRelatives
+                || (generationRestrictions != null && generationRestrictions.isAllowEvolutionaryRelatives()));
+
+        JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        options.add(note);
+        options.add(new JLabel(bundle.getString("NationalDexLimitDialog.generations")));
+        for (int generation = 1; generation <= GenRestrictions.MAX_GENERATION; generation++) {
+            JCheckBox generationCheckBox = new JCheckBox(String.valueOf(generation));
+            generationCheckBox.setSelected(generationRestrictions != null
+                    && generationRestrictions.isGenAllowed(generation));
+            generationCheckBox.addActionListener(event -> updateSpeciesEnabledState());
+            generationCheckBoxes.put(generation, generationCheckBox);
+            options.add(generationCheckBox);
+        }
+        allowEvolutionaryRelativesCheckBox.addActionListener(event -> updateSpeciesEnabledState());
+        options.add(allowEvolutionaryRelativesCheckBox);
 
         JTabbedPane generations = new JTabbedPane();
         Map<Integer, JPanel> generationLists = new HashMap<>();
@@ -41,11 +67,12 @@ public class NationalDexLimitDialog extends JDialog {
             checkBoxesByGeneration.put(generation, new ArrayList<>());
             JScrollPane scrollPane = new JScrollPane(list);
             scrollPane.setPreferredSize(new Dimension(320, 360));
+            scrollPane.getVerticalScrollBar().setUnitIncrement(24);
+            scrollPane.getVerticalScrollBar().setBlockIncrement(240);
             generations.addTab(String.format(bundle.getString("NationalDexLimitDialog.generationTab"), generation),
                     scrollPane);
         }
 
-        Map<Integer, Species> availableByNationalDexId = new HashMap<>();
         for (Species species : availableSpecies) {
             if (species.isBaseForme()) {
                 availableByNationalDexId.put(species.getNumber(), species);
@@ -66,6 +93,7 @@ public class NationalDexLimitDialog extends JDialog {
             checkBox.setEnabled(generationAllowed);
             speciesCheckBoxes.put(entry.nationalDexId(), checkBox);
             checkBoxesByGeneration.get(entry.generation()).add(checkBox);
+            checkBox.addActionListener(event -> updateSpeciesEnabledState());
         }
 
         for (int generation = 1; generation <= maxGeneration; generation++) {
@@ -99,14 +127,16 @@ public class NationalDexLimitDialog extends JDialog {
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
         controls.add(selectAllButton);
         controls.add(clearButton);
+        controls.add(allowEvolutionaryRelativesCheckBox);
         controls.add(Box.createHorizontalGlue());
         controls.add(okButton);
         controls.add(cancelButton);
 
         setLayout(new BorderLayout());
-        add(note, BorderLayout.NORTH);
+        add(options, BorderLayout.NORTH);
         add(generations, BorderLayout.CENTER);
         add(controls, BorderLayout.SOUTH);
+        updateSpeciesEnabledState();
         pack();
         setLocationRelativeTo(parent);
         setVisible(true);
@@ -124,5 +154,54 @@ public class NationalDexLimitDialog extends JDialog {
             }
         });
         return selected;
+    }
+
+    public boolean isAllowEvolutionaryRelativesSelected() {
+        return allowEvolutionaryRelativesCheckBox.isSelected();
+    }
+
+    public GenRestrictions getGenerationChoice() {
+        GenRestrictions choice = new GenRestrictions();
+        for (int generation = 1; generation <= GenRestrictions.MAX_GENERATION; generation++) {
+            JCheckBox checkBox = generationCheckBoxes.get(generation);
+            choice.setGenAllowed(generation, checkBox != null && checkBox.isSelected());
+        }
+        choice.setAllowEvolutionaryRelatives(allowEvolutionaryRelativesCheckBox.isSelected());
+        return choice;
+    }
+
+    private void updateSpeciesEnabledState() {
+        Set<Integer> familyIds = new HashSet<>();
+        if (allowEvolutionaryRelativesCheckBox.isSelected()) {
+            for (Map.Entry<Integer, JCheckBox> selected : speciesCheckBoxes.entrySet()) {
+                if (selected.getValue().isSelected()) {
+                    familyIds.add(selected.getKey());
+                    Species species = availableByNationalDexId.get(selected.getKey());
+                    if (species != null) {
+                        for (Species relative : species.getFamily(false)) {
+                            familyIds.add(relative.getNumber());
+                        }
+                    }
+                }
+            }
+        }
+
+        for (Map.Entry<Integer, JCheckBox> entry : speciesCheckBoxes.entrySet()) {
+            NationalDexDatabase.Entry dexEntry = null;
+            for (NationalDexDatabase.Entry candidate : allEntries) {
+                if (candidate.nationalDexId() == entry.getKey()) {
+                    dexEntry = candidate;
+                    break;
+                }
+            }
+            if (dexEntry == null) {
+                continue;
+            }
+            JCheckBox generationCheckBox = generationCheckBoxes.get(dexEntry.generation());
+            boolean generationEnabled = generationCheckBox != null && generationCheckBox.isSelected();
+            entry.getValue().setEnabled(generationEnabled
+                    || familyIds.contains(entry.getKey())
+                    || entry.getValue().isSelected());
+        }
     }
 }

@@ -13,6 +13,24 @@ plugins {
     id("de.undercouch.download") version "5.7.0"
 }
 
+val guiFormsInstrumentationMarker = layout.buildDirectory.file("guidesigner-instrumented.done")
+
+tasks.compileJava {
+    doLast {
+        guiFormsInstrumentationMarker.get().asFile.delete()
+    }
+}
+
+tasks.named("instrumentForms") {
+    onlyIf {
+        !guiFormsInstrumentationMarker.get().asFile.exists()
+    }
+    doLast {
+        guiFormsInstrumentationMarker.get().asFile.parentFile.mkdirs()
+        guiFormsInstrumentationMarker.get().asFile.writeText("instrumented")
+    }
+}
+
 dependencies {
     // Internal dependencies
     implementation(project(":romio"))

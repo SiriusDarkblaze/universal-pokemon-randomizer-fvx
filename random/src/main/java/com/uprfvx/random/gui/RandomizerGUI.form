@@ -44,16 +44,6 @@
               <text resource-bundle="com/uprfvx/random/gui/Bundle" key="GUI.limitPokemonCheckBox.text"/>
             </properties>
           </component>
-          <component id="natDexBtn" class="javax.swing.JButton" binding="limitByNationalDexButton">
-            <constraints>
-              <grid row="0" column="2" row-span="1" col-span="1" vsize-policy="0" hsize-policy="3" anchor="0" fill="1" indent="0" use-parent-layout="false"/>
-              <gridbag top="5" left="0" bottom="0" right="0" weightx="0.0" weighty="0.0"/>
-            </constraints>
-            <properties>
-              <enabled value="false"/>
-              <text resource-bundle="com/uprfvx/random/gui/Bundle" key="GUI.limitByNationalDexButton.text"/>
-            </properties>
-          </component>
           <component id="41e69" class="javax.swing.JCheckBox" binding="noIrregularAltFormesCheckBox" default-binding="true">
             <constraints>
               <grid row="1" column="0" row-span="1" col-span="2" vsize-policy="0" hsize-policy="3" anchor="8" fill="0" indent="0" use-parent-layout="false"/>

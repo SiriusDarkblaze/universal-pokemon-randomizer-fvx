@@ -94,7 +94,31 @@ public final class NationalDexDatabase {
     }
 
     public static List<Entry> entriesForGame(List<Entry> entries, String game) {
-        return entries.stream().filter(entry -> entry.game().equals(game)).toList();
+        String canonicalGame = canonicalGameName(game);
+        return entries.stream()
+                .filter(entry -> canonicalGameName(entry.game()).equals(canonicalGame))
+                .toList();
+    }
+
+    private static String canonicalGameName(String game) {
+        if (game == null) {
+            return "";
+        }
+
+        String name = game.trim();
+        int parenthesis = name.indexOf(" (");
+        if (parenthesis >= 0) {
+            name = name.substring(0, parenthesis);
+        }
+        int speedChoice = name.indexOf(" SpeedChoice");
+        if (speedChoice >= 0) {
+            name = name.substring(0, speedChoice);
+        }
+
+        if (name.equals("Pokemon Green")) {
+            return "Pokemon Red";
+        }
+        return name;
     }
 
     private static List<String> parseCsvLine(String line) {

@@ -32,6 +32,7 @@ import com.uprfvx.random.updaters.TypeEffectivenessUpdater;
 import com.uprfvx.random.updaters.Updater;
 import com.uprfvx.romio.MiscTweak;
 import com.uprfvx.romio.graphics.packs.CustomPlayerGraphics;
+import com.uprfvx.romio.gamedata.GenRestrictions;
 import com.uprfvx.romio.romhandlers.Gen1RomHandler;
 import com.uprfvx.romio.romhandlers.RomHandler;
 
@@ -229,9 +230,18 @@ public class GameRandomizer {
     }
 
     private void setupSpeciesRestrictions() {
-        romHandler.getRestrictedSpeciesService().setRestrictions(settings.getCurrentRestrictions(),
+        GenRestrictions restrictions = settings.getCurrentRestrictions();
+        boolean noGenerationsSelected = restrictions != null && restrictions.nothingSelected();
+        boolean limitToNationalDex = settings.isLimitPokemon()
+                && settings.isNationalDexLimitEnabled()
+                && !settings.getNationalDexSpeciesIds().isEmpty();
+        if (noGenerationsSelected || limitToNationalDex) {
+            restrictions = null;
+        }
+        romHandler.getRestrictedSpeciesService().setRestrictions(restrictions,
                 settings.getNationalDexSpeciesIds(),
-                settings.isLimitPokemon() && settings.isNationalDexLimitEnabled());
+                limitToNationalDex,
+                settings.isNationalDexAllowEvolutionaryRelatives());
         if (settings.isLimitPokemon()) {
             romHandler.removeEvosForPokemonPool();
         }

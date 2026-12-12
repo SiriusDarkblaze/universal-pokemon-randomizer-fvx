@@ -64,6 +64,7 @@ public class Settings {
     private GenRestrictions currentRestrictions = new GenRestrictions();
     private Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
     private boolean nationalDexLimitEnabled;
+    private boolean nationalDexAllowEvolutionaryRelatives;
     private int currentMiscTweaks;
 
     private boolean changeImpossibleEvolutions;
@@ -763,8 +764,9 @@ public class Settings {
         // 68 base stat total, random buff/nerf max percentage
         out.write(bstBuffNerfMaxPercentage);
 
-        out.write(NATIONAL_DEX_SETTINGS_MARKER);
+        out.write(NATIONAL_DEX_SETTINGS_V2_MARKER);
         out.write(nationalDexLimitEnabled ? 1 : 0);
+        out.write(nationalDexAllowEvolutionaryRelatives ? 1 : 0);
         writeNationalDexValue(out, nationalDexSpeciesIds.size());
         for (int nationalDexId : nationalDexSpeciesIds) {
             writeNationalDexValue(out, nationalDexId);
@@ -793,7 +795,29 @@ public class Settings {
         int romNameLengthOffset = LENGTH_OF_SETTINGS_DATA;
         Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
         boolean nationalDexLimitEnabled = false;
-        if ((data[romNameLengthOffset] & 0xFF) == NATIONAL_DEX_SETTINGS_MARKER) {
+        boolean nationalDexAllowEvolutionaryRelatives = false;
+        int nationalDexMarker = data[romNameLengthOffset] & 0xFF;
+        if (nationalDexMarker == NATIONAL_DEX_SETTINGS_V2_MARKER) {
+            if (data.length < romNameLengthOffset + 5 + LENGTH_OF_NAME_LENGTH + LENGTH_OF_CHECKSUM + LENGTH_OF_END_PADDING) {
+                throw new IllegalArgumentException("Malformed National Dex restriction data");
+            }
+            nationalDexLimitEnabled = data[romNameLengthOffset + 1] != 0;
+            nationalDexAllowEvolutionaryRelatives = data[romNameLengthOffset + 2] != 0;
+            int count = read2ByteIntBigEndian(data, romNameLengthOffset + 3);
+            romNameLengthOffset += 5;
+            int idsEndOffset = romNameLengthOffset + count * 2;
+            if (idsEndOffset > data.length - LENGTH_OF_NAME_LENGTH - LENGTH_OF_CHECKSUM - LENGTH_OF_END_PADDING) {
+                throw new IllegalArgumentException("Malformed National Dex restriction data");
+            }
+            for (int offset = romNameLengthOffset; offset < idsEndOffset; offset += 2) {
+                int nationalDexId = read2ByteIntBigEndian(data, offset);
+                if (nationalDexId < 1 || nationalDexId > 1025) {
+                    throw new IllegalArgumentException("Invalid National Dex ID in settings.");
+                }
+                nationalDexSpeciesIds.add(nationalDexId);
+            }
+            romNameLengthOffset = idsEndOffset;
+        } else if (nationalDexMarker == NATIONAL_DEX_SETTINGS_MARKER) {
             if (data.length < romNameLengthOffset + 4 + LENGTH_OF_NAME_LENGTH + LENGTH_OF_CHECKSUM + LENGTH_OF_END_PADDING) {
                 throw new IllegalArgumentException("Malformed National Dex restriction data");
             }
@@ -817,6 +841,7 @@ public class Settings {
         Settings settings = new Settings();
         settings.setNationalDexSpeciesIds(nationalDexSpeciesIds);
         settings.setNationalDexLimitEnabled(nationalDexLimitEnabled);
+        settings.setNationalDexAllowEvolutionaryRelatives(nationalDexAllowEvolutionaryRelatives);
 
         // Restore the actual controls
         settings.setChangeImpossibleEvolutions(restoreState(data[0], 0));
@@ -1365,6 +1390,7 @@ public class Settings {
     }
 
     private static final int NATIONAL_DEX_SETTINGS_MARKER = 0xFF;
+    private static final int NATIONAL_DEX_SETTINGS_V2_MARKER = 0xFE;
 
     public Set<Integer> getNationalDexSpeciesIds() {
         return Set.copyOf(nationalDexSpeciesIds);
@@ -1383,6 +1409,14 @@ public class Settings {
 
     public void setNationalDexLimitEnabled(boolean nationalDexLimitEnabled) {
         this.nationalDexLimitEnabled = nationalDexLimitEnabled;
+    }
+
+    public boolean isNationalDexAllowEvolutionaryRelatives() {
+        return nationalDexAllowEvolutionaryRelatives;
+    }
+
+    public void setNationalDexAllowEvolutionaryRelatives(boolean nationalDexAllowEvolutionaryRelatives) {
+        this.nationalDexAllowEvolutionaryRelatives = nationalDexAllowEvolutionaryRelatives;
     }
 
     private static int read2ByteIntBigEndian(byte[] data, int offset) {

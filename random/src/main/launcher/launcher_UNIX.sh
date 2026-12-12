@@ -60,4 +60,4 @@ if [ ! -x "$JAVA" ]; then
   exit 1
 fi
 
-exec "$JAVA" -Xmx4608M -jar UPR-FVX.jar please-use-the-launcher
+exec "$JAVA" --enable-native-access=ALL-UNNAMED -Xmx4608M -jar UPR-FVX.jar please-use-the-launcher

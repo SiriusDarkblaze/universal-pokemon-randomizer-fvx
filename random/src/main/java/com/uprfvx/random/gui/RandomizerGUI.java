@@ -243,7 +243,6 @@ public class RandomizerGUI {
     private JCheckBox mtNoGameBreakingMovesCheckBox;
     private JCheckBox limitPokemonCheckBox;
     private JButton limitPokemonButton;
-    private JButton limitByNationalDexButton;
     private JCheckBox tpAllowAlternateFormesCheckBox;
     private JLabel versionLabel;
     private JCheckBox pbsFollowMegaEvosCheckBox;
@@ -394,6 +393,7 @@ public class RandomizerGUI {
     private GenRestrictions currentRestrictions;
     private Set<Integer> nationalDexSpeciesIds = new TreeSet<>();
     private boolean nationalDexLimitEnabled;
+    private boolean nationalDexAllowEvolutionaryRelatives;
     private OperationDialog opDialog;
 
     private final ResourceBundle bundle;
@@ -632,19 +632,8 @@ public class RandomizerGUI {
         loadGetSettingsMenuItem.addActionListener(_ -> loadGetSettingsMenuItemActionPerformed());
         keepOrUnloadGameAfterRandomizingMenuItem.addActionListener(_ -> keepOrUnloadGameAfterRandomizingMenuItemActionPerformed());
         limitPokemonButton.addActionListener(_ -> {
-            GenerationLimitDialog gld = new GenerationLimitDialog(frame, currentRestrictions,
-                    romHandler.generationOfPokemon(), romHandler.forceSwapStaticMegaEvos());
-            if (gld.pressedOK()) {
-                currentRestrictions = gld.getChoice();
-                boolean isTypeTheme = isTrainerSetting(TRAINER_TYPE_THEMED) || isTrainerSetting(TRAINER_TYPE_THEMED_ELITE4_GYMS)
-                        || isTrainerSetting(TRAINER_KEEP_THEMED) || isTrainerSetting(TRAINER_KEEP_THEME_OR_PRIMARY);
-                if (currentRestrictions != null && !currentRestrictions.allowTrainerSwapMegaEvolvables(
-                        romHandler.forceSwapStaticMegaEvos(), isTypeTheme)) {
-                    disableAndDeselectButtons(tpSwapMegaEvosCheckBox);
-                }
-            }
+            openNationalDexLimitDialog();
         });
-        limitByNationalDexButton.addActionListener(_ -> openNationalDexLimitDialog());
         frame.addComponentListener(new ComponentListener() {
             @Override
             public void componentResized(ComponentEvent e) {
@@ -750,21 +739,31 @@ public class RandomizerGUI {
     }
 
     public void setTheme(Theme theme) {
-        this.theme = theme;
-        if (!theme.isInstalled()) {
-            this.theme = Theme.DEFAULT;
-        }
+        Theme effectiveTheme = theme != null && theme.isInstalled() ? theme : Theme.DEFAULT;
+        this.theme = effectiveTheme;
 
         try {
-            javax.swing.UIManager.setLookAndFeel(theme.getLaf());
+            if (effectiveTheme.getLaf() == null) {
+                throw new UnsupportedLookAndFeelException("The default theme is not installed.");
+            }
+            javax.swing.UIManager.setLookAndFeel(effectiveTheme.getLaf());
             // All new components will use the UIManager's Laf automatically,
             // but the ones that are already present (i.e. GUI class attributes),
             // and are at the root of their component trees,
             // need to be manually updated.
-            List<JComponent> alreadyPresentRootComponents = List.of(
-                    mainPanel, settingsMenu, romOpenChooser, romSaveChooser,
+            List<JComponent> alreadyPresentRootComponents = new ArrayList<>();
+            JComponent[] components = {
+                    mainPanel, romOpenChooser, romSaveChooser,
                     qsOpenChooser, qsSaveChooser, qsUpdateChooser, gameUpdateChooser
-            );
+            };
+            for (JComponent component : components) {
+                if (component != null) {
+                    alreadyPresentRootComponents.add(component);
+                }
+            }
+            if (settingsMenu != null) {
+                alreadyPresentRootComponents.add(settingsMenu);
+            }
             alreadyPresentRootComponents.forEach(SwingUtilities::updateComponentTreeUI);
 
         } catch (UnsupportedLookAndFeelException ex) {
@@ -1060,15 +1059,6 @@ public class RandomizerGUI {
         if (raceModeCheckBox.isSelected() && isTrainerSetting(TRAINER_UNCHANGED) &&
                 !wpRandomizeWildPokemonCheckBox.isSelected()) {
             JOptionPane.showMessageDialog(frame, bundle.getString("GUI.raceModeRequirements"));
-            return;
-        }
-        if (limitPokemonCheckBox.isSelected()
-                && (this.currentRestrictions == null || this.currentRestrictions.nothingSelected())) {
-            JOptionPane.showMessageDialog(frame, bundle.getString("GUI.pokeLimitNotChosen"));
-            return;
-        }
-        if (limitPokemonCheckBox.isSelected() && nationalDexLimitEnabled && nationalDexSpeciesIds.isEmpty()) {
-            JOptionPane.showMessageDialog(frame, bundle.getString("GUI.nationalDexLimitNotChosen"));
             return;
         }
         SaveType outputType = askForSaveType();
@@ -1704,10 +1694,7 @@ public class RandomizerGUI {
             List<NationalDexDatabase.Entry> gameEntries = NationalDexDatabase.entriesForGame(
                     NationalDexDatabase.read(NationalDexDatabase.defaultPath()), romHandler.getROMName());
             if (gameEntries.isEmpty()) {
-                JOptionPane.showMessageDialog(frame,
-                        String.format(bundle.getString("GUI.nationalDexNoGameData"),
-                                NationalDexDatabase.defaultPath(), romHandler.getROMName()));
-                return;
+                gameEntries = List.of();
             }
 
             SpeciesSet availableSpecies = romHandler.getSpeciesSet();
@@ -1719,16 +1706,18 @@ public class RandomizerGUI {
             }
             gameEntries = gameEntries.stream()
                     .filter(entry -> availableNationalDexIds.contains(entry.nationalDexId())).toList();
-            if (gameEntries.isEmpty()) {
-                JOptionPane.showMessageDialog(frame, bundle.getString("GUI.nationalDexNoLoadedSpecies"));
-                return;
-            }
 
             NationalDexLimitDialog dialog = new NationalDexLimitDialog(frame, gameEntries, availableSpecies,
-                    currentRestrictions, limitPokemonCheckBox.isSelected(), nationalDexSpeciesIds);
+                    currentRestrictions, limitPokemonCheckBox.isSelected(), nationalDexSpeciesIds,
+                    nationalDexAllowEvolutionaryRelatives);
             if (dialog.pressedOK()) {
+                currentRestrictions = dialog.getGenerationChoice();
                 nationalDexSpeciesIds = new TreeSet<>(dialog.getSelectedSpecies());
-                nationalDexLimitEnabled = true;
+                nationalDexAllowEvolutionaryRelatives = dialog.isAllowEvolutionaryRelativesSelected();
+                if (currentRestrictions != null) {
+                    currentRestrictions.setAllowEvolutionaryRelatives(nationalDexAllowEvolutionaryRelatives);
+                }
+                nationalDexLimitEnabled = !nationalDexSpeciesIds.isEmpty();
             }
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(frame,
@@ -1759,6 +1748,7 @@ public class RandomizerGUI {
         currentRestrictions = settings.getCurrentRestrictions();
         nationalDexSpeciesIds = new TreeSet<>(settings.getNationalDexSpeciesIds());
         nationalDexLimitEnabled = settings.isNationalDexLimitEnabled();
+        nationalDexAllowEvolutionaryRelatives = settings.isNationalDexAllowEvolutionaryRelatives();
         if (currentRestrictions != null) {
             currentRestrictions.limitToGen(romHandler.generationOfPokemon());
         }
@@ -2097,6 +2087,7 @@ public class RandomizerGUI {
         settings.setCurrentRestrictions(currentRestrictions);
         settings.setNationalDexSpeciesIds(nationalDexSpeciesIds);
         settings.setNationalDexLimitEnabled(nationalDexLimitEnabled);
+        settings.setNationalDexAllowEvolutionaryRelatives(nationalDexAllowEvolutionaryRelatives);
         settings.setBanIrregularAltFormes(noIrregularAltFormesCheckBox.isSelected() && noIrregularAltFormesCheckBox.isVisible());
         settings.setBanPrematureEvos(noPrematureEvosCheckbox.isSelected());
         settings.setRandomizeIntroMon(!noRandomIntroMonCheckBox.isSelected() && noRandomIntroMonCheckBox.isVisible());
@@ -2416,12 +2407,13 @@ public class RandomizerGUI {
 
         gameMascotLabel.setIcon(emptyIcon);
 
-        setInitialButtonState(limitPokemonCheckBox, limitPokemonButton, limitByNationalDexButton,
+        setInitialButtonState(limitPokemonCheckBox, limitPokemonButton,
                 noIrregularAltFormesCheckBox, noPrematureEvosCheckbox, raceModeCheckBox, noRandomIntroMonCheckBox);
 
         currentRestrictions = null;
         nationalDexSpeciesIds.clear();
         nationalDexLimitEnabled = false;
+        nationalDexAllowEvolutionaryRelatives = false;
 
         setInitialButtonState(openROMButton, randomizeSaveButton, premadeSeedButton, settingsButton,
                 loadSettingsButton, saveSettingsButton);
@@ -2759,7 +2751,6 @@ public class RandomizerGUI {
             limitPokemonCheckBox.setVisible(true);
             limitPokemonCheckBox.setEnabled(true);
             limitPokemonButton.setVisible(true);
-            limitByNationalDexButton.setVisible(true);
 
             noIrregularAltFormesCheckBox.setVisible(pokemonGeneration >= 4);
             noIrregularAltFormesCheckBox.setEnabled(pokemonGeneration >= 4);
@@ -3274,10 +3265,8 @@ public class RandomizerGUI {
 
         if (limitPokemonCheckBox.isSelected()) {
             limitPokemonButton.setEnabled(true);
-            limitByNationalDexButton.setEnabled(true);
         } else {
             limitPokemonButton.setEnabled(false);
-            limitByNationalDexButton.setEnabled(false);
         }
 
         boolean followEvolutionControlsEnabled = !peRandomEveryLevelRadioButton.isSelected();

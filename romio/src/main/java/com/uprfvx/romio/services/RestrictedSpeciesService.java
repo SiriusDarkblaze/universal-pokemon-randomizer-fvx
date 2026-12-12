@@ -159,6 +159,11 @@ public class RestrictedSpeciesService {
 
     public void setRestrictions(GenRestrictions restrictions, Set<Integer> nationalDexSpeciesIds,
                                 boolean limitToNationalDexSpecies) {
+        setRestrictions(restrictions, nationalDexSpeciesIds, limitToNationalDexSpecies, false);
+    }
+
+    public void setRestrictions(GenRestrictions restrictions, Set<Integer> nationalDexSpeciesIds,
+                                boolean limitToNationalDexSpecies, boolean allowEvolutionaryRelatives) {
         if (limitToNationalDexSpecies && nationalDexSpeciesIds.isEmpty()) {
             throw new IllegalArgumentException("National Dex restriction has no selected species.");
         }
@@ -171,7 +176,13 @@ public class RestrictedSpeciesService {
         }
 
         if (limitToNationalDexSpecies) {
-            restrictedSpecies.removeIf(species -> !nationalDexSpeciesIds.contains(species.getBaseNumber()));
+            SpeciesSet nationalDexSpecies = new SpeciesSet(
+                    romHandler.getSpeciesSetInclFormes());
+            nationalDexSpecies.removeIf(species -> !nationalDexSpeciesIds.contains(species.getBaseNumber()));
+            if (allowEvolutionaryRelatives) {
+                nationalDexSpecies.addFullFamilies(false);
+            }
+            restrictedSpecies = nationalDexSpecies;
             if (restrictedSpecies.isEmpty()) {
                 throw new IllegalArgumentException("National Dex restriction excludes every species in this game.");
             }

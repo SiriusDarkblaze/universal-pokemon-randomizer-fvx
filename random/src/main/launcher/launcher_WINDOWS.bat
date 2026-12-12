@@ -33,7 +33,7 @@ if errorlevel 1 (
 )
 
 REM Launch FVX
-"%JAVA%" -Xmx4608M -jar UPR-FVX.jar please-use-the-launcher
+"%JAVA%" --enable-native-access=ALL-UNNAMED -Xmx4608M -jar UPR-FVX.jar please-use-the-launcher
 REM Honestly not sure if all bad wrong things (crashes) give an errorlevel 1
 if errorlevel 1 (
     echo Error: something went wrong with the Randomizer / Java. >> console_output.log
